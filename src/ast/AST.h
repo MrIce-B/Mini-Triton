@@ -532,7 +532,7 @@ public:
      * @param location 位置信息
      */
     PrototypeAST(std::string name, std::vector<ParamAST> args, Location location)
-        : m_name(name), m_args(std::move(args)), m_location(std::move(location)) {}
+        : m_location(std::move(location)), m_name(name), m_args(std::move(args)) {}
 
     /**
      * @brief 返回位置信息。

@@ -1,0 +1,4 @@
+# Nested build directory
+/build*
+/.vscode*
+CMakePresets.json
