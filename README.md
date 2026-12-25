@@ -1,6 +1,6 @@
 # MiniTriton
 
-> 一个教学用途的迷你张量 DSL：**15 条产生式**的语言前端 + **MLIR 分层降级**编译到 GPU（Tensor → Affine → GPU → NVVM/LLVM → PTX）+ CUDA Driver API JIT 运行。
+> 一个教学用途的迷你张量 DSL：**18 条产生式**的语言前端 + **MLIR 分层降级**编译到 GPU（Tensor → Affine → GPU → NVVM/LLVM → PTX）+ CUDA Driver API JIT 运行。
 > 目标不是功能，而是把 MLIR「每层干自己最擅长的事」的完整链路亲手走一遍。
 
 ## 一分钟示例
@@ -25,15 +25,15 @@ def main() {
 
 **函数 / 二维张量 / 逐元素运算 / reduce / matmul / print**，其他一律之后再扩展。
 
-纪律：**语法 ≤ 15 个产生式，减法再做减法。** 语法越小，越快进入编译核心——前端只有 10h 预算，把时间花在 MLIR 上，而不是花在写第 16 条产生式上。
+纪律：**语法 ≤ 18 个产生式，减法再做减法。** 语法越小，越快进入编译核心——前端只有 10h 预算，把时间花在 MLIR 上，而不是花在写第 19 条产生式上。
 
-## 文法（15 条，详见 [docs/grammar.md](docs/grammar.md)）
+## 文法（18 条，详见 [docs/grammar.md](docs/grammar.md)）
 
 ```
-// 01 program    → funcDef*
+// 01 module    → funcDef*
 // 02 funcDef    → 'def' ID '(' [ param {',' param} ] ')' '{' stmt* '}'
 // 03 param      → ID [ '<' shape '>' ]
-// 04 stmt       → varDecl | printStmt | returnStmt | exprStmt
+// 04 stmt       → ( varDecl | printStmt | returnStmt | exprStmt ) ';'
 // 05 varDecl    → 'var' ID [ '<' shape '>' ] '=' expr
 // 06 printStmt  → 'print' '(' expr ')'
 // 07 returnStmt → 'return' [ expr ]
@@ -42,9 +42,12 @@ def main() {
 // 10 addExpr    → mulExpr { ('+'|'-') mulExpr }
 // 11 mulExpr    → unary { ('*'|'/') unary }
 // 12 unary      → '-' unary | primary
-// 13 primary    → literal | ID | builtin | '(' expr ')'
-// 14 builtin    → 'matmul' '(' expr ',' expr ')' | 'reduce_sum' '(' expr ')'
-// 15 literal    → NUMBER | '[' [ literal {',' literal} ] ']'
+// 13 primary    → literal | call | ID | '(' expr ')'
+// 14 call       → ID '(' [ expr {',' expr} ] ')'
+// 15 builtin    → 'matmul' '(' expr ',' expr ')' | 'reduce_sum' '(' expr ')' | 'print' '(' expr ')'
+// 16 literal    → NUMBER | '[' literal {',' literal} ']'
+// 17 shape      → NUMBER {',' NUMBER}
+// 18 NUMBER     → 数字字面量，可含小数点
 ```
 
 `# 行注释`在词法层直接跳过，不占产生式额度。
@@ -74,7 +77,7 @@ flowchart LR
 ```
 MiniTriton/
 ├── README.md                 # 本文件：一分钟示例 + 架构图 + 复现命令
-├── docs/grammar.md           # 15 条产生式 + 合法/非法样例
+├── docs/grammar.md           # 18 条产生式 + 合法/非法样例
 ├── src/                      # 编译核心：lexer / parser / sema / mlir-gen
 └── tests/                    # .dsl 样例 + 期望输出（端到端对拍用）
 ```
