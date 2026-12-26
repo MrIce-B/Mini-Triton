@@ -8,4 +8,4 @@ def f() {
     var x;
 }
 
-# ERR: Parse error (8, 10) : expected '=' in variable declaration but has Token 59 ';'
+# ERR: 8:10 expected '=' in variable declaration but got ';'

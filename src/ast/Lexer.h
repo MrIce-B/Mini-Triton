@@ -131,6 +131,15 @@ public:
     }
 
     /**
+     * @brief 获取当前数字的原始文本（前提：getCurToken() == tok_number），用于错误信息
+     * @return 当前数字的原始文本
+     */
+    llvm::StringRef getNumStr() {
+        assert(m_curTok == tok_number);
+        return m_numStr;
+    }
+
+    /**
      * @brief 获取当前 Token 的位置
      * @return 当前 Token 的位置
      */
@@ -162,8 +171,12 @@ private:
      */
     int getNextChar() {
         // 当前行缓冲区不应为空，除非已经到达文件末尾。
-        if (m_curLineBuffer.empty()) 
+        if (m_curLineBuffer.empty()) {
+            // 文件结束：列号停在行首时按第 1 列计，避免报告出不存在的第 0 列。
+            if (m_curCol < 1)
+                m_curCol = 1;
             return EOF;
+        }
         ++m_curCol;
         auto nextchar = m_curLineBuffer.front();
         m_curLineBuffer = m_curLineBuffer.drop_front();
@@ -229,6 +242,7 @@ private:
             } while (isdigit(m_lastChar) || m_lastChar == '.');
 
             m_numVal = strtod(numStr.c_str(), nullptr);
+            m_numStr = std::move(numStr);
             return tok_number;
         }
 
@@ -272,6 +286,11 @@ private:
      * @brief 如果当前 Token 是数字，则该值包含其值
      */
     double m_numVal = 0;
+
+    /**
+     * @brief 如果当前 Token 是数字，则保存它在源码中的原始文本
+     */
+    std::string m_numStr;
 
     /**
      * @brief getNextChar() 返回的最后一个值。需要保留它，因为总是要向前多读一个字符才能判断

@@ -27,7 +27,7 @@ namespace cl = llvm::cl;
  * @detail 默认值为 "-"，表示从标准输入读取。
  */
 static cl::opt<std::string> inputFilename(cl::Positional,
-                                          cl::desc("<input toy file>"),
+                                          cl::desc("<input dsl file>"),
                                           cl::init("-"),
                                           cl::value_desc("filename"));
 namespace {
@@ -51,8 +51,8 @@ std::unique_ptr<minitriton::ModuleAST> parseInputFile(llvm::StringRef filename) 
 	llvm::ErrorOr<std::unique_ptr<llvm::MemoryBuffer>> fileOrErr =
     	llvm::MemoryBuffer::getFileOrSTDIN(filename);
 	if (std::error_code ec = fileOrErr.getError()) {
-    llvm::errs() << "Could not open input file: " << ec.message() << "\n";
-    return nullptr;
+		llvm::errs() << "Could not open input file: " << ec.message() << "\n";
+		return nullptr;
   	}
 	auto buffer = fileOrErr.get()->getBuffer();
 	LexerBuffer lexer(buffer.begin(), buffer.end(), std::string(filename));
@@ -61,7 +61,7 @@ std::unique_ptr<minitriton::ModuleAST> parseInputFile(llvm::StringRef filename) 
 }
 
 int main(int argc, char **argv) {
-	cl::ParseCommandLineOptions(argc, argv, "toy compiler\n");
+	cl::ParseCommandLineOptions(argc, argv, "Mini-Triton compiler\n");
 
 	auto moduleAST = parseInputFile(inputFilename);
 	if (!moduleAST)

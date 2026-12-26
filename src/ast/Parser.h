@@ -13,6 +13,7 @@
 
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/Support/Format.h"
 #include "llvm/Support/raw_ostream.h"
 
 #include <cctype>
@@ -49,14 +50,14 @@ public:
 
         // 逐个解析函数定义，并保存到这个列表中。
         std::vector<FunctionAST> functions;
-        while (auto f = parseDefinition()) {
+        while (m_lexer.getCurToken() != tok_eof) {
+            // 模块顶层只能出现函数定义；parseDefinition 失败时已经报过错，这里不再重复报告。
+            if (m_lexer.getCurToken() != tok_def)
+                return parseError<ModuleAST>("def", "at beginning of module");
+            auto f = parseDefinition();
+            if (!f)
+                return nullptr;
             functions.push_back(std::move(*f));
-            if (m_lexer.getCurToken() == tok_eof)
-                break;
-        }
-        // 如果没有到达文件末尾，说明解析过程中出现了错误。
-        if (m_lexer.getCurToken() != tok_eof) {
-            return parseError<ModuleAST>("nothing", "at end of module");
         }
         return std::make_unique<ModuleAST>(std::move(functions));
     }
@@ -335,8 +336,8 @@ private:
 
             // 解析二元运算符后面的操作数。
             auto rhs = parseUnary();
-            if (!rhs) 
-                return parseError<ExprAST>("expression", "to complete binary operation");
+            if (!rhs)
+                return nullptr;
             
             // 如果 rhs 后面的运算符与 rhs 的结合优先级高于当前运算符，
             // 则让后面这个运算符先把 rhs 作为它的左侧表达式处理。
@@ -364,10 +365,10 @@ private:
         auto loc = m_lexer.getLastLocation();
         m_lexer.consume(Token('-'));
 
-        if (auto operand = parseUnary()) 
+        if (auto operand = parseUnary())
             return std::make_unique<UnaryExprAST>('-', std::move(operand), std::move(loc));
-        
-        return parseError<ExprAST>("expression", "after unary '-'"); 
+
+        return nullptr;
     }
 
         /**
@@ -386,15 +387,10 @@ private:
             return parseParenExpr();
         case '[':
             return parseTensorLiteralExpr();
-        case ';':
-            return nullptr;
-        case '}':
-            return nullptr;            
-        
+
+        // 其余情况（包括 ';'、'}'、非法字符）都是本该出现表达式的地方遇到了别的 Token。
         default:
-            llvm::errs() << "unknown token '" << m_lexer.getCurToken() 
-                            << "' when expecting an expression\n";
-            return nullptr;
+            return parseError<ExprAST>("expression");
         }
     }
 
@@ -570,8 +566,41 @@ private:
         }
     }
     /**
-     * @brief 报告解析错误的辅助函数。一个参数指明期望的 Token，另一个参数提供更多的上下文信息。
-     *        位置信息取自词法分析器，用于补充错误信息。
+     * @brief 返回当前 Token 在错误信息中的可读形式：字符、标识符、关键字和数字给出其字面内容，
+     *        文件末尾给出 end of file，不可打印的字节给出十六进制转义。
+     * @return 当前 Token 的描述
+     */
+    std::string describeCurToken() {
+        Token curToken = m_lexer.getCurToken();
+        switch (curToken) {
+        case tok_eof:
+            return "end of file";
+        case tok_def:
+            return "'def'";
+        case tok_var:
+            return "'var'";
+        case tok_return:
+            return "'return'";
+        case tok_identifier:
+            return "'" + std::string(m_lexer.getId()) + "'";
+        case tok_number:
+            return "'" + std::string(m_lexer.getNumStr()) + "'";
+        default:
+            break;
+        }
+        std::string desc = "'";
+        llvm::raw_string_ostream os(desc);
+        if (isascii(curToken) && isprint(curToken))
+            os << (char)curToken;
+        else
+            os << "\\x" << llvm::format("%02X", curToken & 0xFF);
+        os << "'";
+        return desc;
+    }
+
+    /**
+     * @brief 报告解析错误的辅助函数，格式为“行:列 expected '期望的 Token' 上下文 but got 实际的 Token”。
+     *        行列号取自词法分析器，指向当前（出错的）Token。
      * @param expected 期望的 Token
      * @param context 错误上下文
      * @return 空指针
@@ -579,13 +608,11 @@ private:
 
     template <typename R, typename T, typename U = const char *>
     std::unique_ptr<R> parseError(T &&expected, U &&context = "") {
-        auto curToken = m_lexer.getCurToken();
-        llvm::errs() << "Parse error (" << m_lexer.getLastLocation().m_line << ", "
-                     << m_lexer.getLastLocation().m_col << ") : expected '" << expected
-                     << "' " << context << " but has Token " << curToken;
-        if (isascii(curToken) && isprint(curToken))
-            llvm::errs() << " '" << (char)curToken << "'";
-        llvm::errs() << "\n";
+        const auto &loc = m_lexer.getLastLocation();
+        llvm::errs() << loc.m_line << ":" << loc.m_col << " expected '" << expected << "'";
+        if (context[0] != '\0')
+            llvm::errs() << " " << context;
+        llvm::errs() << " but got " << describeCurToken() << "\n";
         return nullptr;
     }
 
