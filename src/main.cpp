@@ -9,6 +9,7 @@
 #include "ast/AST.h"
 #include "ast/Lexer.h"
 #include "ast/Parser.h"
+#include "ast/SemanticChecker.h"
 
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/CommandLine.h"
@@ -72,7 +73,10 @@ int main(int argc, char **argv) {
 		dump(*moduleAST);
 		return 0;
 	default:
-		llvm::errs() << "No action specified (parsing only?), use -emit=<action>\n";
+        // 不指定 -emit 时只做语法分析和语义检查，不进入后续的 MLIR 生成。
+        if (!semanticCheck(*moduleAST))
+            return 1;
+        llvm::errs() << "No action specified (parsing only?), use -emit=<action>\n";
 	}
 
   	return 0;

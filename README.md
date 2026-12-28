@@ -107,7 +107,7 @@ AST 输出到标准错误（与 toyc 的做法一致）。
 
 ## 架构
 
-整体规划如下，目前只实现了第一阶段（Lexer → Parser → AST）：
+整体规划如下，目前实现了前两阶段（Lexer → Parser → AST → Sema）：
 
 ```mermaid
 flowchart LR
@@ -137,8 +137,8 @@ MiniTriton/
 ├── docs/grammar.md           # 18 条产生式
 ├── src/
 │   ├── main.cpp              # 入口：读取源文件，按 -emit 选项执行动作
-│   └── ast/                 # Lexer.h / Parser.h / AST.h + AST.cpp（AST 定义与 dump）
-└── tests/                    # lit + FileCheck 测试，测例在 tests/ASTTestCase/ 下
+│   └── ast/                 # Lexer.h / Parser.h / AST.h + AST.cpp（AST 定义与 dump）/ SemanticChecker.h（符号表 + 形状检查）
+└── tests/                    # lit + FileCheck 测试，测例在 tests/ASTTestCase/、tests/SemanticTestCase/ 下
 ```
 
 ## 复现命令
@@ -149,7 +149,17 @@ cmake -G Ninja .. -DMLIR_DIR=$HOME/llvm-project/build/lib/cmake/mlir
 ninja mini-triton
 
 ./bin/mini-triton ../tests/ASTTestCase/readme_example.dsl -emit=ast   # AST，输出到标准错误
+./bin/mini-triton ../tests/SemanticTestCase/valid_all_rules.dsl       # 语义检查，有错时输出到标准错误并以 1 退出
 ```
+
+语义检查在不指定 `-emit` 时运行，在 AST → MLIR 之前拦截前端错误。错误格式为 `行:列 error: 消息`，例如：
+
+```bash
+./bin/mini-triton ../tests/SemanticTestCase/matmul_inner_dim.dsl
+# 9:9 error: matmul inner dim mismatch: 3 vs 2
+```
+
+检查项包括：未定义变量、重复定义（参数和局部变量在同一作用域）、逐元素运算形状一致（标量广播暂不支持）、`matmul` 内维相等且两侧为二维、`matmul` 恰 2 个参数、`reduce_sum` 恰 1 个参数并归约成标量、用户自定义函数的实参个数，以及 `var` 的形状标注与初值一致。省略形状标注的参数和无法推断形状的变量按未知处理，跳过形状检查。
 
 下面这些是规划中的选项，目前还没有实现：
 
@@ -166,10 +176,10 @@ ninja mini-triton
 cd build
 ninja check-mini-triton                                          # 编译并跑全部测试
 ~/llvm-project/build/bin/llvm-lit -sv tests                      # 直接用 lit 跑全部测试
-~/llvm-project/build/bin/llvm-lit -sv tests/ASTTestCase/location.dsl   # 只跑一个测例
+~/llvm-project/build/bin/llvm-lit -sv tests/SemanticTestCase/matmul_inner_dim.dsl   # 只跑一个测例
 ```
 
-测例是 `tests/ASTTestCase/` 下的 `.dsl` 文件：合法样例用 FileCheck 检查 dump 出的 AST，非法样例（在 `invalid/` 下）检查报错的行列号和内容。新增测试只需在该目录下添加 `.dsl` 文件，lit 会自动发现。
+测例是 `tests/ASTTestCase/` 下的 `.dsl` 文件：合法样例用 FileCheck 检查 dump 出的 AST，非法样例（在 `invalid/` 下）检查报错的行列号和内容。`tests/SemanticTestCase/` 下是语义检查的测例：反例用 `not` 反转退出码，并检查报错的行列号和内容。新增测试只需在这两个目录下添加 `.dsl` 文件，lit 会自动发现。
 
 ## Non-goals（明确不做）
 
